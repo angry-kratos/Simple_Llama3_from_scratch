@@ -2,17 +2,48 @@
 
 ## Overview
 
-This repository contains an implementation of the Llama 3 language model from scratch. 
+The forward pass of Llama 3 8B in about 300 lines of PyTorch: tokenizer, embeddings, RMSNorm, rotary
+position embeddings, grouped-query attention and SwiGLU, using Meta's original weight file. It reads a
+prompt and prints the **one** next token the model finds most likely.
 
-This repository was inspired by the works of AAAAAAAAAA.org and Andreij Karpathy, I am just a passionate learner and Learning from all these open access resources have been really fun to me and i really appreciate the contributions these people are making in the community. My goal with this repo was to implement the llama3_from_scratch repo in a clearer format(karpathy-esque fashion) and (with time) get rid of dependencies.
+It is a restructured version of
+[naklecha/llama3-from-scratch](https://github.com/naklecha/llama3-from-scratch) (MIT). That notebook
+goes one matrix multiplication at a time; here the same steps are grouped into classes, in the spirit
+of Andrej Karpathy's code. I made it to learn, and I am grateful to both for teaching in the open.
 
-Firstly you'd need to download the weights of the model from https://llama.meta.com/llama-downloads/
+The prompt is the one from the original notebook, because The Hitchhiker's Guide to the Galaxy is goated.
 
-You'll be directeed to the Llama repo after verification and from there you can download the download.sh file and then run it on your system(using git bash)
+## How to run
 
-I am using the same prompt example as the A10 lab did, because The Hitchhiker's Guide to the Galaxy is goated.
+You need the original Meta weights (about 16 GB, licence required) and enough free memory to load them.
 
-Firstly, we will cover the Theory required(u can skip and jump to the code explanation part) then we will see how the code is working.
+1. Request access at <https://llama.meta.com/llama-downloads/> and download the 8B model with the
+   script Meta gives you (a copy from June 2024 is in `images/download.sh`; on Windows use Git Bash).
+   You should have:
+
+   ```text
+   Meta-Llama-3-8B/consolidated.00.pth
+   Meta-Llama-3-8B/params.json
+   Meta-Llama-3-8B/tokenizer.model
+   ```
+
+2. Install and run:
+
+   ```bash
+   pip install -r requirements.txt
+   python main.py
+   ```
+
+To use another prompt, change `prompt` at the bottom of `main.py`.
+
+## Limits
+
+- One token per run: no generation loop, no sampling and no KV cache.
+- Attention loops over the heads in Python. This is easy to read and slow.
+- 8B only: the head size (128) and the four query heads per key/value head are written into the code.
+- Inference on the CPU only, no training.
+
+The rest of this page explains the theory first. If you know it, go straight to `main.py`.
 
 ## Theory
 
@@ -121,16 +152,16 @@ Self-attention, also known as scaled dot-product attention, is a mechanism that 
 ### Mathematical Formulation
 
 Given:
-- Input sequence: \( X \in \mathbb{R}^{n 	imes d} \) (where \( n \) is the sequence length and \( d \) is the embedding dimension)
-- Learned weight matrices: \( W_Q, W_K, W_V \in \mathbb{R}^{d 	imes d_k} \)
+- Input sequence: \( X \in \mathbb{R}^{n \times d} \) (where \( n \) is the sequence length and \( d \) is the embedding dimension)
+- Learned weight matrices: \( W_Q, W_K, W_V \in \mathbb{R}^{d \times d_k} \)
 
 The steps are:
 1. \( Q = XW_Q \)
 2. \( K = XW_K \)
 3. \( V = XW_V \)
-4. \( 	ext{Scores} = rac{QK^T}{\sqrt{d_k}} \)
-5. \( 	ext{Attention Weights} = 	ext{softmax}(	ext{Scores}) \)
-6. \( 	ext{Output} = 	ext{Attention Weights} \cdot V \)
+4. \( \text{Scores} = \frac{QK^T}{\sqrt{d_k}} \)
+5. \( \text{Attention Weights} = \text{softmax}(\text{Scores}) \)
+6. \( \text{Output} = \text{Attention Weights} \cdot V \)
 
 ### Code Example (Simplified)
 
@@ -228,7 +259,7 @@ output, attention_weights = mhsa(x)
 
 ## Architecture
 
-Now Let's move to the Llama 3 part
+Now let's move to the Llama 3 part
 
 ![alt text](images/llama3.png)
 
@@ -240,8 +271,8 @@ Components of the Architecture
   - This embedding layer transforms the discrete tokens into continuous vector space, allowing the model to process them efficiently.
 
 - **Rotary Positional Encodings**:
-  - Positional encodings are added to the input embeddings to provide information about the position of each token in the sequence.
-  - LLaMA uses Rotary Positional Encodings (RoPE), which introduce rotational invariance to the position information, improving the model's ability to generalize across different positions in the sequence.
+  - LLaMA uses Rotary Positional Encodings (RoPE). Nothing is added to the embeddings: inside each attention layer, the query and key vectors are rotated by an angle that depends on the position of the token.
+  - The score between two tokens then depends on the distance between them.
 
 - **RMS Normalization (RMS Norm)**:
   - Root Mean Square (RMS) normalization is applied to stabilize the training and inference process.
@@ -249,17 +280,17 @@ Components of the Architecture
 
 - **Self-Attention Layer**:
   - The self-attention mechanism allows the model to weigh the importance of each token in the sequence relative to every other token.
-  - In LLaMA, self-attention is implemented using Grouped Multi-Query Attention with a KV (Key-Value) cache. This means that multiple query vectors share the same key and value vectors, optimizing memory usage and computation.
+  - LLaMA uses Grouped-Query Attention: several query heads (four in the 8B model) share one key head and one value head, which saves memory. Real servers also keep a KV (Key-Value) cache between tokens; this implementation does not.
   - The self-attention layer produces three sets of vectors: Query (Q), Key (K), and Value (V).
 
-- **Feed-Forward Network (SwigLU)**:
+- **Feed-Forward Network (SwiGLU)**:
   - Following the self-attention layer, the output is passed through a feed-forward network.
-  - The feed-forward network consists of two linear layers with a SwigLU activation function in between. SwigLU (Swish-Gated Linear Unit) is a variant of the popular GELU (Gaussian Error Linear Unit) activation function.
+  - The feed-forward network has three linear layers. SwiGLU (Swish-Gated Linear Unit) multiplies `silu(w1(x))` by `w3(x)`, element by element, and `w2` maps the result back to the model size.
   - This component helps in transforming the representations further, adding non-linearity and complexity to the model.
 
 - **Residual Connections and RMS Normalization**:
   - Residual connections (skip connections) are added around the self-attention and feed-forward layers. These connections help in preserving the original input information and improving gradient flow during backpropagation.
-  - RMS normalization is applied again after the feed-forward network to maintain stability.
+  - RMS normalization is applied before the attention, before the feed-forward network, and once more after the last layer.
 
 - **Output Linear and Softmax Layers**:
   - The final output from the feed-forward network goes through a linear transformation.
@@ -271,25 +302,21 @@ Components of the Architecture
    - **Input**: Tokenized text
    - **Output**: Dense vector representations (embeddings)
 
-2. **Adding Positional Encodings**:
-   - **Input**: Embeddings
-   - **Output**: Position-enhanced embeddings
-
-3. **Self-Attention Layer**:
-   - **Input**: Position-enhanced embeddings
+2. **Self-Attention Layer**:
+   - **Input**: Normalized embeddings
    - **Output**: Contextualized token representations using self-attention
-   - **Operations**: Query, Key, and Value computations, attention score calculations, softmax, and weighted sum
+   - **Operations**: Query, Key, and Value computations, rotation of queries and keys by position, attention score calculations, softmax, and weighted sum
 
-4. **Feed-Forward Network**:
+3. **Feed-Forward Network**:
    - **Input**: Contextualized token representations
    - **Output**: Transformed token representations
-   - **Operations**: Linear transformation, SwigLU activation, second linear transformation
+   - **Operations**: `w2(silu(w1(x)) * w3(x))`
 
-5. **Residual Connections and RMS Normalization**:
+4. **Residual Connections and RMS Normalization**:
    - **Input**: Transformed token representations
    - **Output**: Normalized and residual-enhanced representations
 
-6. **Final Linear and Softmax Layers**:
+5. **Final Linear and Softmax Layers**:
    - **Input**: Normalized representations
    - **Output**: Probability distributions over the vocabulary (for predicting the next token)
 
@@ -298,27 +325,5 @@ Components of the Architecture
 The architecture includes multiple layers (Nx), where "N" represents the number of such layers stacked together. Each layer contains the self-attention and feed-forward sub-layers.
 
 The output of one layer becomes the input to the next layer, allowing the model to build increasingly complex and abstract representations.
-
-
-## Usage
-
-To use this implementation, ensure you have the necessary model files and configuration files in the specified paths. You can then create an instance of the `Llama3` class with a text prompt and generate the next token.
-
-```python
-llama3 = Llama3(
-    tokenizer_path="Meta-Llama-3-8B/tokenizer.model",
-    model_path="Meta-Llama-3-8B/consolidated.00.pth",
-    config_path="Meta-Llama-3-8B/params.json",
-    prompt="the answer to the ultimate question of life, the universe, and everything is "
-)
-
-print(llama3.decode_next_token())
-```
-
-This code snippet initializes the Llama 3 model with a given prompt and prints the next token generated by the model.
-
-## Conclusion
-
-This implementation provides a detailed and modular approach to building a transformer-based language model from scratch. By understanding each component and its role in the overall architecture, you can extend and customize this implementation to suit your specific needs.
 
 ![alt text](images/llama_pic.webp)

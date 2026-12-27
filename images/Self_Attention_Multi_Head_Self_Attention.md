@@ -34,16 +34,16 @@ Self-attention, also known as scaled dot-product attention, is a mechanism that 
 ### Mathematical Formulation
 
 Given:
-- Input sequence: \( X \in \mathbb{R}^{n 	imes d} \) (where \( n \) is the sequence length and \( d \) is the embedding dimension)
-- Learned weight matrices: \( W_Q, W_K, W_V \in \mathbb{R}^{d 	imes d_k} \)
+- Input sequence: \( X \in \mathbb{R}^{n \times d} \) (where \( n \) is the sequence length and \( d \) is the embedding dimension)
+- Learned weight matrices: \( W_Q, W_K, W_V \in \mathbb{R}^{d \times d_k} \)
 
 The steps are:
 1. \( Q = XW_Q \)
 2. \( K = XW_K \)
 3. \( V = XW_V \)
-4. \( 	ext{Scores} = rac{QK^T}{\sqrt{d_k}} \)
-5. \( 	ext{Attention Weights} = 	ext{softmax}(	ext{Scores}) \)
-6. \( 	ext{Output} = 	ext{Attention Weights} \cdot V \)
+4. \( \text{Scores} = \frac{QK^T}{\sqrt{d_k}} \)
+5. \( \text{Attention Weights} = \text{softmax}(\text{Scores}) \)
+6. \( \text{Output} = \text{Attention Weights} \cdot V \)
 
 ### Code Example (Simplified)
 
@@ -93,20 +93,20 @@ Multi-head self-attention is an extension of self-attention that allows the mode
 
 Given:
 - Number of heads: \( h \)
-- Input sequence: \( X \in \mathbb{R}^{n 	imes d} \)
-- Learned weight matrices for each head: \( W_Q^i, W_K^i, W_V^i \in \mathbb{R}^{d 	imes d_k} \), and \( W_O \in \mathbb{R}^{h \cdot d_v 	imes d} \)
+- Input sequence: \( X \in \mathbb{R}^{n \times d} \)
+- Learned weight matrices for each head: \( W_Q^i, W_K^i, W_V^i \in \mathbb{R}^{d \times d_k} \), and \( W_O \in \mathbb{R}^{h \cdot d_v \times d} \)
 
 The steps are:
 1. For each head \( i \):
    - \( Q_i = XW_Q^i \)
    - \( K_i = XW_K^i \)
    - \( V_i = XW_V^i \)
-   - \( 	ext{Scores}_i = rac{Q_iK_i^T}{\sqrt{d_k}} \)
-   - \( 	ext{Attention Weights}_i = 	ext{softmax}(	ext{Scores}_i) \)
-   - \( 	ext{Output}_i = 	ext{Attention Weights}_i \cdot V_i \)
+   - \( \text{Scores}_i = \frac{Q_iK_i^T}{\sqrt{d_k}} \)
+   - \( \text{Attention Weights}_i = \text{softmax}(\text{Scores}_i) \)
+   - \( \text{Output}_i = \text{Attention Weights}_i \cdot V_i \)
    
-2. Concatenate the outputs from all heads: \( 	ext{Concat}(	ext{Output}_1, 	ext{Output}_2, ..., 	ext{Output}_h) \)
-3. Apply the final linear transformation: \( 	ext{Output} = 	ext{Concat} \cdot W_O \)
+2. Concatenate the outputs from all heads: \( \text{Concat}(\text{Output}_1, \text{Output}_2, ..., \text{Output}_h) \)
+3. Apply the final linear transformation: \( \text{Output} = \text{Concat} \cdot W_O \)
 
 ### Code Example (Simplified)
 
