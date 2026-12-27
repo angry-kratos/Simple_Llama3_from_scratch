@@ -3,7 +3,6 @@ import tiktoken
 from tiktoken.load import load_tiktoken_bpe
 import torch
 import json
-import matplotlib.pyplot as plt
 
 class Tokenizer:
     """
@@ -125,7 +124,9 @@ class Encoding(Tokenizer):
         """
         Encode the prompt into tokens.
         """
-        tokens = [12800] + self.encode(self.prompt)
+        # The model was trained with this token (id 128000) at the start of every text.
+        bos = self.tokenizer.encode_single_token("<|begin_of_text|>")
+        tokens = [bos] + self.encode(self.prompt)
         return torch.tensor(tokens)
 
 
